@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_bg">#0F1115</color>
+    <color name="app_nav_bar">#0B0D11</color>
+    <color name="ic_launcher_background">#141920</color>
+</resources>

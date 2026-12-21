@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Accent tile -->
+    <path
+        android:fillColor="#E9B949"
+        android:pathData="M42,30 L66,30 C72.6,30 78,35.4 78,42 L78,66 C78,72.6 72.6,78 66,78 L42,78 C35.4,78 30,72.6 30,66 L30,42 C30,35.4 35.4,30 42,30 Z" />
+    <!-- D glyph -->
+    <path
+        android:fillColor="#141920"
+        android:fillType="evenOdd"
+        android:pathData="M46,40 L52,40 L56,40 C64.5,40 70,45.5 70,54 C70,62.5 64.5,68 56,68 L52,68 L46,68 Z M51,45 L56,45 C61.5,45 65,48.2 65,54 C65,59.8 61.5,63 56,63 L51,63 Z" />
+</vector>
