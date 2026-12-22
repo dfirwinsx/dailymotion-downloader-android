@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import com.dailymotiondownloader.android.MainActivity
 import com.dailymotiondownloader.android.data.DailymotionClient
 import com.dailymotiondownloader.android.data.DownloadControl
+import com.dailymotiondownloader.android.data.DownloadFolders
 import com.dailymotiondownloader.android.data.DownloadJob
 import com.dailymotiondownloader.android.data.DownloadJobCodec
 import com.dailymotiondownloader.android.data.DownloadOptions
@@ -185,6 +186,19 @@ class DownloadForegroundService : Service() {
         var anyFragmented = false
         var lastResult: DownloadResult? = null
 
+        // Satu folder baru per sesi unduhan: judul seri untuk batch episode, judul video untuk
+        // unduhan tunggal. Semua file sesi ini disimpan ke folder tersebut.
+        val firstInfo = jobs.first().info
+        val folderName = publisher.uniqueFolderName(
+            DownloadFolders.baseName(
+                title = firstInfo.title,
+                seriesTitle = firstInfo.seriesTitle,
+                episodeCount = jobCount,
+            ),
+            treeUri,
+        )
+        DownloadSession.appendLog("New folder: ${destinationLabel()}/$folderName")
+
         try {
             for ((index, job) in jobs.withIndex()) {
                 // Between episodes: honour a pause before starting the next one.
@@ -225,7 +239,7 @@ class DownloadForegroundService : Service() {
                     )
 
                     control.resume()
-                    DownloadSession.appendLog("Saving to ${destinationLabel()}…")
+                    DownloadSession.appendLog("Saving to ${destinationLabel()}/$folderName…")
 
                     val extension = result.outputFile.extension.lowercase(Locale.ROOT)
                     val mimeType = if (extension == "ts") "video/mp2t" else "video/mp4"
@@ -235,6 +249,7 @@ class DownloadForegroundService : Service() {
                         fileName = result.outputFile.name,
                         mimeType = mimeType,
                         treeUri = treeUri,
+                        folderName = folderName,
                         onProgress = { copied, total -> onPublishProgress(copied, total) },
                     )
 

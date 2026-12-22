@@ -12,6 +12,7 @@ Tidak memerlukan ffmpeg, yt-dlp, atau alat eksternal. Penggabungan segmen HLS da
 - Remux fMP4 (Dailymotion) dan MPEG-TS (Deep Drama) menjadi MP4 biasa (`ftyp` + `mdat` + `moov`) tanpa encode ulang, termasuk video **HEVC/H.265** dan audio **HE-AAC**.
 - **Pause/Resume** selama unduhan dan **tetap berjalan saat aplikasi diminimalkan atau layar mati** melalui foreground service dengan notifikasi (Pause/Resume/Cancel). Pause/Resume/Cancel berlaku untuk seluruh antrean episode.
 - Nama file otomatis dari judul video: `Judul [id].mp4`. Untuk episode serial: `Judul Serial - Episode 01.mp4` (nomor episode sudah ada di judul, tanpa akhiran ID).
+- **Setiap unduhan membuat subfolder baru** di folder tujuan, dinamai dari judul video (unduhan tunggal/episode) atau judul serial (unduhan beberapa episode sekaligus). Jika nama folder sudah dipakai, aplikasi memakai `Judul (2)`, `Judul (3)`, dst. sehingga file antar-unduhan tidak pernah tercampur. Contoh: `Movies/Dailymotion/Judul Video/Judul Video [id].mp4`.
 - Folder tujuan (termasuk folder publik lewat Storage Access Framework), opsi remux, dan opsi buka video setelah selesai dapat diatur dan disimpan.
 - Tema gelap yang menyesuaikan tampilan Windows/desktop.
 
@@ -23,7 +24,7 @@ Tidak memerlukan ffmpeg, yt-dlp, atau alat eksternal. Penggabungan segmen HLS da
 4. Tentukan folder simpan bila perlu.
 5. Biarkan **Remux to standard MP4** tercentang agar hasilnya MP4 standar.
 6. Tekan **Download**. Episode yang dicentang diunduh berurutan; antrean dapat dijeda/dilanjutkan/dibatalkan dari aplikasi atau dari notifikasi.
-7. Setelah selesai, buka video dari dialog hasil atau dari folder tujuan. Untuk beberapa episode, dialog menampilkan jumlah dan daftar file yang tersimpan.
+7. Setelah selesai, buka video dari dialog hasil atau dari folder tujuan. Setiap unduhan disimpan di subfolder baru bernama judul video/serial; untuk beberapa episode, dialog menampilkan jumlah dan daftar file yang tersimpan.
 
 ## Build
 
@@ -91,6 +92,7 @@ DailymotionDownloaderAndroid/
 │  │  ├─ HlsPlaylist.kt                      Parser master/media playlist HLS
 │  │  ├─ DownloadService.kt                  Unduhan progressive & HLS, pause, remux
 │  │  ├─ DownloadJob.kt                      Antrean unduhan (serialisasi job + pencocokan kualitas)
+│  │  ├─ DownloadFolders.kt                  Aturan nama subfolder per unduhan
 │  │  ├─ DownloadSession.kt                  State unduhan lintas proses
 │  │  ├─ OutputPublisher.kt                  Penyimpanan ke folder SAF/publik
 │  │  ├─ Models.kt                           Model data & progres

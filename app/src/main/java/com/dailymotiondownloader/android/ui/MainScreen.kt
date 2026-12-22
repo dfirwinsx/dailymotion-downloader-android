@@ -653,6 +653,13 @@ private fun SettingsCard(
             }
         }
 
+        Text(
+            "Each download is saved in a new subfolder named after the video or series.",
+            color = Muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+
         Spacer(Modifier.height(12.dp))
 
         DarkCheckBox(

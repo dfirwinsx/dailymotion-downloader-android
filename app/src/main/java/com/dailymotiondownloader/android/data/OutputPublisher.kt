@@ -36,19 +36,47 @@ class OutputPublisher(private val context: Context) {
         fileName: String,
         mimeType: String,
         treeUri: String?,
+        folderName: String,
         onProgress: ((copied: Long, total: Long) -> Unit)? = null,
     ): PublishedFile = withContext(Dispatchers.IO) {
         if (treeUri != null) {
-            publishToTree(sourceFile, fileName, mimeType, treeUri, onProgress)
+            publishToTree(sourceFile, fileName, mimeType, treeUri, folderName, onProgress)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            publishToMediaStore(sourceFile, fileName, mimeType, onProgress)
+            publishToMediaStore(sourceFile, fileName, mimeType, folderName, onProgress)
         } else {
-            publishToPublicDirectory(sourceFile, fileName, mimeType, onProgress)
+            publishToPublicDirectory(sourceFile, fileName, mimeType, folderName, onProgress)
         }
     }
 
     /** Where a download will be saved, for display before it starts. */
     fun defaultLocationLabel(): String = defaultRelativePath("video/mp4").trimEnd('/')
+
+    /**
+     * Picks the name of the new folder for a download run: [baseName], or "name (2)", "name (3)" …
+     * when a folder with that name already exists in the destination. Never throws; the publish
+     * step reports storage problems with a proper message.
+     */
+    fun uniqueFolderName(baseName: String, treeUri: String?): String {
+        val base = DownloadFolders.sanitize(baseName)
+        return try {
+            DownloadFolders.unique(base) { folderExists(it, treeUri) }
+        } catch (_: Exception) {
+            base
+        }
+    }
+
+    private fun folderExists(folderName: String, treeUri: String?): Boolean {
+        if (treeUri != null) {
+            val tree = DocumentFile.fromTreeUri(context, Uri.parse(treeUri)) ?: return false
+            return tree.findFile(folderName) != null
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            mediaStoreFolderExists(folderName)
+        } else {
+            @Suppress("DEPRECATION")
+            publicFolderExists(folderName)
+        }
+    }
 
     // ------------------------------------------------------------------ SAF folder
 
@@ -57,6 +85,7 @@ class OutputPublisher(private val context: Context) {
         fileName: String,
         mimeType: String,
         treeUri: String,
+        folderName: String,
         onProgress: ((Long, Long) -> Unit)?,
     ): PublishedFile {
         val tree = DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
@@ -65,9 +94,14 @@ class OutputPublisher(private val context: Context) {
             throw IOException("The app cannot write to the selected save folder. Choose it again.")
         }
 
-        val displayName = uniqueTreeName(tree, fileName)
-        val document = tree.createFile(mimeType, displayName)
-            ?: throw IOException("Could not create the video in the selected save folder.")
+        // Setiap unduhan mendapat subfolder baru di dalam folder yang dipilih.
+        val folder = tree.createDirectory(folderName)
+            ?: tree.findFile(folderName)?.takeIf { it.isDirectory }
+            ?: throw IOException("Could not create the folder “$folderName” in the selected save folder.")
+
+        val displayName = uniqueTreeName(folder, fileName)
+        val document = folder.createFile(mimeType, displayName)
+            ?: throw IOException("Could not create the video inside “$folderName”.")
 
         try {
             copyInto(sourceFile, onProgress) {
@@ -79,7 +113,7 @@ class OutputPublisher(private val context: Context) {
                 uri = document.uri,
                 displayName = document.name ?: displayName,
                 size = sourceFile.length(),
-                location = tree.name ?: "Selected folder",
+                location = listOfNotNull(tree.name, folderName).joinToString("/"),
                 mimeType = mimeType,
             )
         } catch (e: Throwable) {
@@ -112,9 +146,10 @@ class OutputPublisher(private val context: Context) {
         sourceFile: File,
         fileName: String,
         mimeType: String,
+        folderName: String,
         onProgress: ((Long, Long) -> Unit)?,
     ): PublishedFile {
-        val relativePath = defaultRelativePath(mimeType)
+        val relativePath = defaultRelativePath(mimeType) + folderName + "/"
         val collection = if (mimeType == "video/mp2t") {
             MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         } else {
@@ -187,6 +222,27 @@ class OutputPublisher(private val context: Context) {
         } ?: false
     }
 
+    /** True when a folder with this name already holds files in Movies/Dailymotion or Download/Dailymotion. */
+    private fun mediaStoreFolderExists(folderName: String): Boolean {
+        val movies = "${Environment.DIRECTORY_MOVIES}/Dailymotion/$folderName/"
+        val downloads = "${Environment.DIRECTORY_DOWNLOADS}/Dailymotion/$folderName/"
+
+        val videoCollection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        if (relativePathExists(videoCollection, movies)) return true
+
+        val downloadsCollection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        return relativePathExists(downloadsCollection, downloads)
+    }
+
+    private fun relativePathExists(collection: Uri, relativePath: String): Boolean {
+        val projection = arrayOf(MediaStore.MediaColumns._ID)
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
+
+        return resolver.query(collection, projection, selection, arrayOf(relativePath), null)?.use { cursor ->
+            cursor.moveToFirst()
+        } ?: false
+    }
+
     // ------------------------------------------------------------------ public folder (Android 9 and older)
 
     @Suppress("DEPRECATION")
@@ -194,15 +250,16 @@ class OutputPublisher(private val context: Context) {
         sourceFile: File,
         fileName: String,
         mimeType: String,
+        folderName: String,
         onProgress: ((Long, Long) -> Unit)?,
     ): PublishedFile {
-        val relativePath = defaultRelativePath(mimeType)
+        val relativePath = defaultRelativePath(mimeType) + folderName + "/"
         val root = if (mimeType == "video/mp2t") {
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         } else {
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
         }
-        val directory = File(root, relativePath.removePrefix(if (mimeType == "video/mp2t") "Download/" else "Movies/").trimEnd('/'))
+        val directory = File(File(root, "Dailymotion"), folderName)
 
         if (!directory.exists() && !directory.mkdirs()) {
             throw IOException("Could not create ${relativePath.trimEnd('/')}.")
@@ -247,6 +304,21 @@ class OutputPublisher(private val context: Context) {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    @Suppress("DEPRECATION")
+    private fun publicFolderExists(folderName: String): Boolean {
+        val movies = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+            "Dailymotion/$folderName",
+        )
+        if (movies.exists()) return true
+
+        val downloads = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "Dailymotion/$folderName",
+        )
+        return downloads.exists()
+    }
 
     private fun defaultRelativePath(mimeType: String): String =
         if (mimeType == "video/mp2t") {
